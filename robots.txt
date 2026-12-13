@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://divineprintpack.github.io/sitemap.xml
+Sitemap: https://www.divineprintpack.com/sitemap.xml
