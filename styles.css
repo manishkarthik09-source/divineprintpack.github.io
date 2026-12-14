@@ -722,3 +722,13 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 .lbp{left:16px;top:50%}.lbp .ic{transform:rotate(180deg)}
 .lbn{right:16px;top:50%}
 @media(min-width:900px){.gal{columns:3}.gal.two{columns:2;max-width:900px}}
+
+/* mobile menu: compact list with dividers (client reference) */
+.menu{gap:0;padding-top:84px;overflow-y:auto}
+.menu>a{display:flex;align-items:center;justify-content:space-between;font:500 17px/1.3 "Instrument Sans",system-ui,sans-serif;color:var(--ink);padding:15px 2px;border-bottom:1px solid var(--line)}
+.menu>a:first-child{border-top:1px solid var(--line)}
+.menu>a::after{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-top:2px solid currentColor;transform:rotate(45deg);opacity:.35;margin-right:4px;flex:none}
+.menu>a[aria-current=page]{color:var(--mag);font-weight:600}
+.menu .btns{margin-top:24px;display:flex;gap:10px;flex-wrap:wrap}
+
+body.hi .menu>a,.hi .menu>a{font-family:"Tiro Devanagari Hindi","Instrument Sans",serif;font-size:18px}
