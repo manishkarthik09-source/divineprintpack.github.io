@@ -250,3 +250,131 @@ dlg.addEventListener('keydown',function(e){if(e.key==='ArrowLeft')show(i-1);if(e
 /* year */
 $$('.yr').forEach(function(y){y.textContent=new Date().getFullYear()});
 })();
+
+/* production line follows scroll; no motion on its own */
+(function(){
+  var line=document.getElementById('line');if(!line)return;
+  var items=[].slice.call(line.children),n=items.length,raf=0;
+  function upd(){
+    raf=0;
+    var r=line.getBoundingClientRect(),vh=window.innerHeight;
+    if(!r.height)return;
+    var p=(vh*0.85-r.top)/(vh*0.5+r.height*0.5);
+    p=Math.max(0,Math.min(1,p));
+    line.style.setProperty('--p',p.toFixed(3));
+    var k=Math.round(p*(n-1));
+    items.forEach(function(li,i){li.classList.toggle('on',i<k||(p>=1&&i===k));li.classList.toggle('now',i===k&&p<1&&p>0)});
+  }
+  function q(){if(!raf)raf=requestAnimationFrame(upd)}
+  window.addEventListener('scroll',q,{passive:true});window.addEventListener('resize',q);upd();
+})();
+
+/* ===== plant film: frames follow scroll only, never play by themselves ===== */
+(function(){
+  var wrap=document.getElementById('cine');if(!wrap)return;
+  var IMG={press:[],cut:[]},started=false;
+  function start(){
+    ['press','cut'].forEach(function(k){
+      (window.SEQ[k]||[]).forEach(function(u,i){var im=new Image();im.decoding='async';im.onload=function(){im.ok=1;dirty()};im.src=u;IMG[k][i]=im});
+    });
+  }
+  // frames live in two script files (photos/seq/press.js, cut.js); the single-file preview has them inline
+  function load(){
+    if(started)return;started=true;window.SEQ=window.SEQ||{};
+    var need=['press','cut'].filter(function(k){return !window.SEQ[k]}),left=need.length;
+    if(!left){start();return}
+    need.forEach(function(k){var sc=document.createElement('script');sc.src='photos/seq/'+k+'.js';sc.async=true;
+      sc.onload=sc.onerror=function(){if(--left===0)start()};document.body.appendChild(sc)});
+  }
+  function frame(k,i){var a=IMG[k];if(!a.length)return null;i=Math.max(0,Math.min(a.length-1,i));
+    for(var d=0;d<a.length;d++){var x=a[i-d],y=a[i+d];if(x&&x.ok)return x;if(y&&y.ok)return y}return null}
+  var CH=[
+    {k:'Feed',t0:.05,t1:.18,h:'Sheets go in',d:'Board is fed into the press one sheet at a time, squared and ready to print.',chip:'Sheet feeder'},
+    {k:'Print',t0:.18,t1:.5,h:'Printed on our Heidelberg Speedmaster',d:'Each colour goes down in its own unit, in one pass and in exact register.',chip:'Heidelberg Speedmaster'},
+    {k:'Check',t0:.5,t1:.66,h:'Every sheet checked',d:'Sheets are pulled and checked at the console against your approved proof.',chip:'Press console'},
+    {k:'Stack',t0:.66,t1:.8,h:'Stacked and ready',d:'Printed sheets come off the press in neat stacks, ready for finishing.',chip:'Delivery'},
+    {k:'Cut',t0:.8,t1:1,h:'Cut to size',d:'Our paper cutter trims each stack square and to exact size for die-cutting.',chip:'Paper cutter'}
+  ];
+  function chap(t){for(var i=0;i<CH.length;i++)if(t<CH[i].t1)return t<CH[i].t0?-1:i;return CH.length-1}
+  function cl(x){return x<0?0:x>1?1:x}
+  // draw: press covers t 0..0.8, cutter 0.8..1, short crossfade
+  function draw(cv,t,fy){
+    var w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;
+    var r=Math.min(window.devicePixelRatio||1,2),W=Math.round(w*r),H=Math.round(h*r);
+    if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+    var c=cv.getContext('2d');c.fillStyle='#E9E2E6';c.fillRect(0,0,W,H);
+    var pf=cl(t/.8)*176,cf=cl((t-.8)/.2)*89,mix=cl((t-.775)/.05);
+    if(mix<1)paint(c,frame('press',Math.round(pf)),W,H,1,.5);
+    if(mix>0)paint(c,frame('cut',Math.round(cf)),W,H,mix,fy==null?.42:fy);
+  }
+  function paint(c,im,W,H,a,fy){
+    if(!im)return;var iw=im.naturalWidth,ih=im.naturalHeight,ir=iw/ih,cr=W/H;
+    c.globalAlpha=a;
+    var far=(ir>cr?ir/cr:cr/ir)>1.7;
+    if(far){ // very different shape: soft blurred fill behind, most of the frame on top
+      soft(c,im,W,H);c.fillStyle='rgba(247,243,245,.35)';c.fillRect(0,0,W,H);
+      var s=Math.min(Math.max(W/iw,H/ih),Math.min(W/iw,H/ih)*1.55),dw=iw*s,dh=ih*s;
+      c.save();c.beginPath();c.rect(0,0,W,H);c.clip();c.drawImage(im,(W-dw)/2,(H-dh)*fy,dw,dh);c.restore();
+    }else cover(c,im,W,H,fy);
+    c.globalAlpha=1;
+  }
+  var tiny=document.createElement('canvas');tiny.width=24;tiny.height=24;
+  function soft(c,im,W,H){ // blur by drawing tiny then stretching; works in every browser
+    var tw=24,th=Math.max(8,Math.round(24*H/W));tiny.width=tw;tiny.height=th;var x=tiny.getContext('2d');cover(x,im,tw,th,.5);
+    c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(tiny,0,0,W,H)}
+  function cover(c,im,W,H,fy){var iw=im.naturalWidth,ih=im.naturalHeight,s=Math.max(W/iw,H/ih),dw=iw*s,dh=ih*s;c.drawImage(im,(W-dw)/2,(H-dh)*fy,dw,dh)}
+
+  // option A
+  var A=wrap.querySelector('.cine-a'),aCap=A&&A.querySelector('.cs-capin'),aRail=A&&A.querySelector('.cs-rail'),aCh=-2;
+  if(A)aRail.innerHTML=CH.map(function(c){return '<li><i></i>'+c.k+'</li>'}).join('');
+  function capA(i){
+    if(i===aCh)return;aCh=i;aCap.classList.add('out');
+    setTimeout(function(){
+      aCap.innerHTML=i<0?'<p class="k">Inside our in-house plant</p><h1>From a plain sheet to a printed stack</h1><p>Walk the press floor with us. Scroll to move through the line.</p><p class="hint"><i></i>Scroll</p>'
+        :'<p class="k">'+CH[i].k+'</p><h2>'+CH[i].h+'</h2><p>'+CH[i].d+'</p>';
+      aCap.classList.remove('out');
+    },aCap.innerHTML?220:0);
+  }
+  // option B
+  var B=wrap.querySelector('.cine-b'),bList=B&&B.querySelector('.sb-list'),bChip=B&&B.querySelector('.sb-chip');
+  if(B)bList.innerHTML=CH.map(function(c){return '<li><i></i><b>'+c.h+'</b><p><span>'+c.d+'</span></p></li>'}).join('');
+  // option C
+  var Cs=wrap.querySelector('.cine-c'),cHead=Cs.querySelector('.sc-head'),cCap=Cs.querySelector('.sc-cap'),cBar=Cs.querySelector('.sc-bar'),cFrame=Cs.querySelector('.cs-frame'),cCh=-2;
+
+  function prog(sec){var r=sec.getBoundingClientRect(),span=r.height-window.innerHeight;if(span<=0||!r.height)return null;return cl(-r.top/span)}
+  function rails(list,t){[].forEach.call(list.children,function(li,i){var c=CH[i],f=cl((t-c.t0)/(c.t1-c.t0));li.style.setProperty('--f',f.toFixed(3));li.classList.toggle('on',chap(t)===i)})}
+  var raf=0;function dirty(){if(!raf)raf=requestAnimationFrame(tick)}
+  function tick(){
+    raf=0;var o=wrap.getAttribute('data-opt'),t;
+    if(o==='a'&&A&&(t=prog(A))!=null){draw(A.querySelector('.cs-cv'),t);capA(chap(t));rails(aRail,t)}
+    if(o==='b'&&B&&(t=prog(B))!=null){draw(B.querySelector('.cs-cv'),t);rails(bList,t);var i=chap(t);bChip.textContent=CH[i<0?0:i].chip}
+    if(o==='c'&&(t=prog(Cs))!=null){
+      var mob=window.innerWidth<760,op=cl(t/.2),e=1-Math.pow(1-op,3);
+      var top=(mob?46:44)*(1-e),side=(mob?6:26)*(1-e),bot=(mob?14:8)*(1-e),rad=28*(1-e);
+      var cp='inset('+top+'% '+side+'% '+bot+'% '+side+'% round '+rad+'px)';cFrame.style.clipPath=cp;cFrame.style.webkitClipPath=cp;
+      cHead.style.opacity=(1-cl(t/.12)).toFixed(3);cHead.style.transform='translateY('+(-24*cl(t/.12))+'px)';
+      draw(Cs.querySelector('.cs-cv'),cl((t-.06)/.94));
+      var tt=cl((t-.06)/.94),i2=t<.2?-1:chap(Math.max(tt,.05));
+      if(i2!==cCh){cCh=i2;cCap.style.opacity=i2<0?0:1;if(i2>=0)cCap.innerHTML='<b>'+CH[i2].h+'</b><span>'+CH[i2].d+'</span>'}
+      cBar.style.setProperty('--p',t.toFixed(3));
+    }
+  }
+  // switcher
+  var btns=wrap.querySelectorAll('.optbar button');
+  function setOpt(o){
+    wrap.setAttribute('data-opt',o);
+    [A,B,Cs].forEach(function(s){if(s)s.hidden=s.getAttribute('data-o')!==o});
+    [].forEach.call(btns,function(b){b.setAttribute('aria-pressed',b.getAttribute('data-set')===o?'true':'false')});
+    aCh=-2;cCh=-2;window.scrollTo(0,wrap.getBoundingClientRect().top+window.scrollY-1);dirty();
+  }
+  [].forEach.call(btns,function(b){b.addEventListener('click',function(){setOpt(b.getAttribute('data-set'))})});
+  // only show the switcher while the film is on screen
+  var bar=wrap.querySelector('.optbar');
+  function barVis(){if(!bar)return;var r=wrap.getBoundingClientRect();bar.hidden=!(r.height&&r.bottom>window.innerHeight*.5&&r.top<window.innerHeight)}
+  window.addEventListener('scroll',function(){dirty();barVis()},{passive:true});
+  window.addEventListener('resize',function(){dirty();barVis()});
+  window.addEventListener('hashchange',function(){setTimeout(function(){if(wrap.getBoundingClientRect().height)load();dirty();barVis()},60)});
+  if('IntersectionObserver' in window){new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){load();dirty()}})}).observe(wrap)}else load();
+  if(wrap.getBoundingClientRect().height)load();
+  dirty();barVis();
+})();
